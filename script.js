@@ -13,6 +13,10 @@ const accountPrefix = '670100';
 const accountNumber = '2201688103';
 const bankCode = '6210';
 
+if (!date.value) {
+  date.value = new Date().toISOString().split('T')[0];
+}
+
 const dodavatel = `Ing. Pavel Karafiát
 Krynická 493/5
 181 00, Praha 8
