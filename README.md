@@ -8,26 +8,36 @@ faktura.pavelkarafiat.cz
 1. `npm install` (nainstaluje [basic-ftp](https://github.com/patrickjuchli/basic-ftp) – FTP klient s podporou FTPS)
 2. Zkopírovat `.env.example` na `.env` a vyplnit údaje k FTP (soubor `.env` je v `.gitignore`)
 3. `npm run deploy -- --dry` – vypíše, co a kam se nahraje, bez připojení
-4. `npm run deploy` – nahraje `index.html`, `script.js` a `styles.css` do `FTP_REMOTE_DIR`
+4. `npm run deploy` – nahraje `index.html`, `script.js`, `styles.css` a složku `fonts/` do `FTP_REMOTE_DIR`. K odkazům na CSS a JS v `index.html` připíše otisk obsahu (`?v=…`), protože Wedos je cachuje na 30 dní.
 
 Vyžaduje Node.js 20.12+ (`.env` se načítá vestavěným `process.loadEnvFile`).
 
 ## Knihovny
 
 Vše běží v prohlížeči, bez serveru a bez sestavování. Knihovny se načítají z CDN
-[cdnjs](https://cdnjs.com/) (s kontrolou integrity přes atribut `integrity`) v `index.html`.
+[cdnjs](https://cdnjs.com/) s kontrolou integrity (atribut `integrity`).
 
 | Knihovna | Verze | K čemu slouží |
 |---|---|---|
-| [moment.js](https://momentjs.com/) | 2.29.4 | Formátování data vystavení a výpočet data splatnosti (+14 dní), česká lokalizace. |
-| [html2canvas](https://html2canvas.hertzen.com/) | 1.4.1 | Vykreslí stránku faktury z náhledu do obrázku (canvas) ve 3× rozlišení. |
-| [jsPDF](https://github.com/parallax/jsPDF) | 2.5.1 | Vloží obrázek na stránku A4 a nabídne PDF ke stažení. |
+| [moment.js](https://momentjs.com/) | 2.29.4 | Formátování data vystavení a výpočet data splatnosti (+14 dní), česká lokalizace. Načítá se v `index.html`. |
+| [pdfmake](https://pdfmake.github.io/docs/) | 0.2.20 | Sestaví PDF se skutečným textem. Má 1,4 MB, proto se načte až při prvním kliknutí na **Uložit PDF** (`script.js`, `loadPdfLibs`). |
+
+Písmo: [Selawik](https://github.com/microsoft/Selawik) 1.01 od Microsoftu (SIL Open Font
+License, `fonts/LICENSE-Selawik.txt`) – otevřená obdoba Segoe UI se stejnými rozměry a
+s českou diakritikou. Používá ho stránka faktury v náhledu (`fonts/*.woff2`) i PDF
+(`fonts/selawik-vfs.js` = TTF soubory v base64 pro pdfmake), takže obojí vypadá stejně
+na každém systému.
 
 ### Generování PDF
 
-Tlačítko **Uložit PDF** vytvoří nezmenšenou kopii stránky mimo obrazovku, html2canvas ji
-vyfotí a jsPDF z ní udělá jednostránkové PDF A4. PDF tedy vypadá přesně jako náhled,
-ale text v něm je obrázek – nejde označit ani kopírovat.
+Tlačítko **Uložit PDF** sestaví PDF z hodnot formuláře (`buildPdfDoc` v `script.js`).
+Text v PDF je skutečný – jde označit, kopírovat, vyhledávat a účetní programy ho umí
+načíst. Soubor má kolem 20 kB. QR kód se stáhne ze služby Paylibo a vloží jako obrázek.
+
+Náhled (HTML + CSS) a PDF jsou dvě oddělená rozvržení. `buildPdfDoc` přebírá rozměry ze
+stylů stránky faktury v `styles.css` (v CSS pixelech, 1 px = 0,75 pt) a vyrovnává rozdíl
+v umístění účaří mezi prohlížečem a pdfmake. Změřená odchylka proti náhledu je do 1 px.
+**Při změně vzhledu faktury je potřeba upravit obojí.**
 
 Název souboru: `<číslo faktury>_<zpráva pro příjemce>.pdf` (znaky nepovolené v názvech
 souborů se vynechají; bez zprávy jen `<číslo faktury>.pdf`).

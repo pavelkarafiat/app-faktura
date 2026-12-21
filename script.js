@@ -255,41 +255,173 @@ function pdfFileName() {
   return zprava ? `${code}_${zprava}.pdf` : `${code}.pdf`;
 }
 
+// ---------- PDF (pdfmake, skutečný text) ----------
+// Rozvržení kopíruje CSS stránky faktury (styles.css, sekce „Stránka faktury“).
+// Rozměry jsou psané v CSS pixelech jako v náhledu a převádějí se na body (1 px = 0,75 pt).
+// Při změně vzhledu faktury je potřeba upravit obojí.
+
+const PDFMAKE_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.20/pdfmake.min.js';
+const PDFMAKE_SRI =
+  'sha512-3UPyJyVWGE3fxbMXeKW+XANfpCDOZPZUYKnkjr3oMnNR12pM21HQW6qkDzFfx/F5RjT6GC9Y4sdhlqiN95Q6Bw==';
+
+const PX = 0.75;
+// Písmo Selawik: CSS „line-height: normal“ = (winAscent + winDescent) / UPM = 1,3301,
+// pdfmake počítá řádek z hhea metrik = 1,2002 → poměr srovná výšku řádku.
+const LINE_HEIGHT = 1.3301 / 1.2002;
+// Prohlížeč má účaří o (2210 − 2027) / 2048 = 0,0894 × velikost písma níž než pdfmake.
+const BASELINE = 0.0894;
+
+const pdfFonts = {
+  Selawik: {
+    normal: 'selawik.ttf',
+    bold: 'selawik-bold.ttf',
+    italics: 'selawik.ttf',
+    bolditalics: 'selawik-bold.ttf',
+  },
+};
+
+function loadScript(src, integrity) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    if (integrity) {
+      s.integrity = integrity;
+      s.crossOrigin = 'anonymous';
+      s.referrerPolicy = 'no-referrer';
+    }
+    s.onload = resolve;
+    s.onerror = () => reject(new Error(`nepodařilo se načíst ${src}`));
+    document.head.appendChild(s);
+  });
+}
+
+let pdfLibsPromise;
+function loadPdfLibs() {
+  // pdfmake má 1,4 MB – načítá se až při prvním uložení PDF.
+  pdfLibsPromise ??= Promise.all([
+    window.pdfMake ? null : loadScript(PDFMAKE_SRC, PDFMAKE_SRI),
+    window.SELAWIK_VFS ? null : loadScript('fonts/selawik-vfs.js'),
+  ]).catch((err) => {
+    pdfLibsPromise = null;
+    throw err;
+  });
+  return pdfLibsPromise;
+}
+
+async function qrDataUrl() {
+  const res = await fetch(qrUrl());
+  if (!res.ok) throw new Error(`QR kód se nepodařilo načíst (${res.status})`);
+  const blob = await res.blob();
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('QR kód se nepodařilo přečíst'));
+    r.readAsDataURL(blob);
+  });
+}
+
+// Okraje [vlevo, nahoře, vpravo, dole] v px; posun účaří podle velikosti písma.
+function margin(sizePx, top, bottom, left = 0) {
+  const shift = BASELINE * sizePx;
+  return [left * PX, (top + shift) * PX, 0, (bottom - shift) * PX];
+}
+
+function buildPdfDoc(qrImage) {
+  const d = parseDate(date);
+  const polozkaText = polozka.value.replace(/\s+/g, ' ').trim(); // HTML mezery slučuje
+  // +0,4px: prohlížeč zaokrouhluje metriky řádku na celé px (změřeno proti náhledu)
+  const shift14 = BASELINE * 14 + 0.4;
+
+  return {
+    pageSize: 'A4',
+    pageMargins: Array(4).fill(1.5 * 28.3465), // padding: 1.5cm
+    info: { title: `Faktura ${d.code}`, author: 'Pavel Karafiát' },
+    defaultStyle: { font: 'Selawik', fontSize: 14 * PX, lineHeight: LINE_HEIGHT, color: 'black' },
+    content: [
+      // h1: 45px, tučně, margin 30px (0.67em) nahoře i dole
+      { text: `Faktura ${d.code}`, fontSize: 45 * PX, bold: true, margin: margin(45, 30, 30) },
+
+      // .polozka: šedé pole, padding 15px, margin-bottom 15px
+      {
+        table: { widths: ['*'], body: [[{ text: polozkaText || ' ' }]] },
+        layout: {
+          fillColor: () => '#d6d6d6',
+          hLineWidth: () => 0,
+          vLineWidth: () => 0,
+          paddingLeft: () => 15 * PX,
+          paddingRight: () => 15 * PX,
+          paddingTop: () => (15 + shift14) * PX,
+          paddingBottom: () => (15 - shift14) * PX,
+        },
+        margin: [0, 0, 0, 15 * PX],
+      },
+
+      // .castka: font-size large (18px), tučně, margin-bottom 30px
+      {
+        text: `Celkem k úhradě: ${castka.value} Kč.`,
+        fontSize: 18 * PX,
+        bold: true,
+        margin: margin(18, 0.4, 29.6),
+      },
+
+      // .qrcode: šířka 180px, margin-left −10px; pod ním 30px + mezera pod obrázkem v řádku (~3,7px)
+      { image: qrImage, width: 180 * PX, margin: [-10 * PX, 0, 0, 33.7 * PX] },
+
+      // .flexwrapp: dva sloupce po 200px
+      {
+        columns: [
+          {
+            width: 200 * PX,
+            text: ['Datum vystavení:\n', { text: 'Datum splatnosti:\n', bold: true }, 'Bankovní účet:'],
+          },
+          {
+            width: 200 * PX,
+            text: [`${d.czShort}\n`, { text: `${d.czShortPlus14}\n`, bold: true }, accountID],
+          },
+        ],
+        columnGap: 0,
+        margin: margin(14, 0, 0),
+      },
+
+      // .textwrap: odběratel / dodavatel, white-space: pre, <p> margin 14px
+      {
+        columns: [
+          { width: 200 * PX, text: `ODBĚRATEL:\n${odberatel.value}`, preserveLeadingSpaces: true },
+          { width: 200 * PX, text: `DODAVATEL:\n${dodavatel}`, preserveLeadingSpaces: true },
+        ],
+        columnGap: 0,
+        margin: margin(14, 14, 14),
+      },
+
+      // .footer: šedá, font-size small (13px), margin-top 50px
+      {
+        text: `Vystavil Pavel Karafiát | +420 604 651788 | pk@pavelkarafiat.cz | ${d.czLong}`,
+        fontSize: 13 * PX,
+        color: '#808080',
+        margin: margin(13, 50, 0),
+      },
+    ],
+  };
+}
+
+async function createInvoicePdf() {
+  const [qrImage] = await Promise.all([qrDataUrl(), loadPdfLibs()]);
+  return pdfMake.createPdf(buildPdfDoc(qrImage), null, pdfFonts, window.SELAWIK_VFS);
+}
+
 async function savePdf() {
   renderPage();
   button.disabled = true;
   const label = button.textContent;
   button.textContent = 'Generuji PDF…';
 
-  // Vykreslujeme nezmenšenou kopii stránky mimo obrazovku
-  // (náhled je zmenšený, na mobilu dokonce skrytý).
-  const holder = document.createElement('div');
-  holder.className = 'pdf-render';
-  const clone = page.cloneNode(true);
-  holder.appendChild(clone);
-  document.body.appendChild(holder);
-
   try {
-    await Promise.all(
-      [...clone.querySelectorAll('img')].map((img) =>
-        img.complete ? null : new Promise((r) => (img.onload = img.onerror = r))
-      )
-    );
-    const canvas = await html2canvas(clone, {
-      scale: 3,
-      useCORS: true,
-      backgroundColor: '#ffffff',
-    });
-    const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
-    pdf.setProperties({ title: `Faktura ${parseDate(date).code}` });
-    pdf.save(pdfFileName());
+    const pdf = await createInvoicePdf();
+    await new Promise((resolve) => pdf.download(pdfFileName(), resolve));
   } catch (err) {
     console.error(err);
     alert('PDF se nepodařilo vygenerovat: ' + err.message);
   } finally {
-    holder.remove();
     button.disabled = false;
     button.textContent = label;
   }

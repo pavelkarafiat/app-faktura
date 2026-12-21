@@ -15,7 +15,9 @@ import path from 'node:path';
 // Soubory, které tvoří web. Nic jiného (README, .env, node_modules…) se nenahrává.
 // index.html je poslední: odkazuje na ostatní, takže se nahraje až po nich.
 const ASSETS = ['script.js', 'styles.css'];
-const FILES = [...ASSETS, 'index.html'];
+// Písmo pro náhled (woff2) a pro PDF (selawik-vfs.js) – mění se jen výjimečně, bez verzování.
+const FONTS = ['fonts/selawik.woff2', 'fonts/selawik-bold.woff2', 'fonts/selawik-vfs.js', 'fonts/LICENSE-Selawik.txt'];
+const FILES = [...FONTS, ...ASSETS, 'index.html'];
 
 // Wedos posílá CSS/JS s cache na 30 dní. Aby prohlížeč po nasazení načetl nové verze,
 // dostanou odkazy v index.html otisk obsahu: styles.css?v=1a2b3c4d.
@@ -92,7 +94,10 @@ async function main() {
     await client.ensureDir(cfg.remoteDir); // vytvoří složku, pokud chybí, a přepne se do ní
 
     for (const f of FILES) {
-      await client.uploadFrom(Readable.from(contents[f]), f);
+      const dir = path.posix.dirname(f);
+      if (dir === '.') await client.cd(cfg.remoteDir);
+      else await client.ensureDir(`${cfg.remoteDir}/${dir}`);
+      await client.uploadFrom(Readable.from(contents[f]), path.posix.basename(f));
       console.log(`  ✔ ${f}`);
     }
     console.log('Hotovo.');

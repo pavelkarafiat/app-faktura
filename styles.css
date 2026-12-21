@@ -262,19 +262,26 @@ select:focus {
   }
 }
 
-/* Offscreen kopie stránky pro generování PDF */
-.pdf-render {
-  position: fixed;
-  left: -10000px;
-  top: 0;
-}
-
 /* ---------- Stránka faktury (A4) ---------- */
+/* Rozvržení PDF v script.js (buildPdfDoc) kopíruje tyto styly – měnit obojí. */
+
+/* Selawik = otevřená obdoba Segoe UI; stejné písmo je vložené i v PDF. */
+@font-face {
+  font-family: 'Selawik';
+  src: url('fonts/selawik.woff2') format('woff2');
+  font-weight: 400;
+}
+@font-face {
+  font-family: 'Selawik';
+  src: url('fonts/selawik-bold.woff2') format('woff2');
+  font-weight: 700;
+}
 
 page {
   background: white;
   color: black;
   display: block;
+  font-family: 'Selawik', 'Segoe UI', sans-serif;
   padding: 1.5cm;
   font-size: 14px;
   line-height: normal;
