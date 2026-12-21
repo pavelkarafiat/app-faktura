@@ -17,7 +17,9 @@ import path from 'node:path';
 const ASSETS = ['script.js', 'styles.css'];
 // Záložní písmo pro PDF (Open Sans) – mění se jen výjimečně, bez verzování.
 const FONTS = ['fonts/opensans-vfs.js', 'fonts/LICENSE-OpenSans.txt'];
-const FILES = [...FONTS, ...ASSETS, 'index.html'];
+// Ikona stránky.
+const ICONS = ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'];
+const FILES = [...FONTS, ...ICONS, ...ASSETS, 'index.html'];
 
 // Wedos posílá CSS/JS s cache na 30 dní. Aby prohlížeč po nasazení načetl nové verze,
 // dostanou odkazy v index.html otisk obsahu: styles.css?v=1a2b3c4d.
