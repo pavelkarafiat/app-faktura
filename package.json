@@ -1,0 +1,14 @@
+{
+  "name": "app-faktura",
+  "private": true,
+  "description": "DIY Fakturoid – generátor faktur v prohlížeči",
+  "scripts": {
+    "deploy": "node deploy.mjs"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "devDependencies": {
+    "basic-ftp": "^6.2.6"
+  }
+}

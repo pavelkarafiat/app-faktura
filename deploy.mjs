@@ -1,0 +1,82 @@
+// Nasazení webu na Wedos přes FTPS (explicitní TLS).
+//
+//   npm run deploy            – nahraje soubory na server
+//   npm run deploy -- --dry   – jen vypíše, co by se nahrálo (bez připojení)
+//
+// Přístupové údaje se čtou ze souboru .env (viz .env.example).
+
+import { Client } from 'basic-ftp';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+// Soubory, které tvoří web. Nic jiného (README, .env, node_modules…) se nenahrává.
+const FILES = ['index.html', 'script.js', 'styles.css'];
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const dryRun = process.argv.includes('--dry');
+
+function loadConfig() {
+  const envPath = path.join(root, '.env');
+  if (!existsSync(envPath)) {
+    fail('Chybí soubor .env – zkopírujte .env.example na .env a doplňte údaje.');
+  }
+  process.loadEnvFile(envPath); // vestavěné v Node.js 20.12+
+
+  const required = ['FTP_HOST', 'FTP_USER', 'FTP_PASSWORD', 'FTP_REMOTE_DIR'];
+  const missing = required.filter((k) => !process.env[k]);
+  if (missing.length) fail(`V .env chybí: ${missing.join(', ')}`);
+
+  return {
+    host: process.env.FTP_HOST,
+    port: Number(process.env.FTP_PORT || 21),
+    user: process.env.FTP_USER,
+    password: process.env.FTP_PASSWORD,
+    remoteDir: process.env.FTP_REMOTE_DIR,
+  };
+}
+
+function fail(msg) {
+  console.error(`✖ ${msg}`);
+  process.exit(1);
+}
+
+async function main() {
+  const cfg = loadConfig();
+
+  for (const f of FILES) {
+    if (!existsSync(path.join(root, f))) fail(`Soubor ${f} neexistuje.`);
+  }
+
+  console.log(`Cíl: ftps://${cfg.user}@${cfg.host}:${cfg.port}${cfg.remoteDir}`);
+
+  if (dryRun) {
+    FILES.forEach((f) => console.log(`  (dry) ${f}`));
+    console.log('Dry run – nic nebylo nahráno.');
+    return;
+  }
+
+  const client = new Client(30_000);
+  try {
+    await client.access({
+      host: cfg.host,
+      port: cfg.port,
+      user: cfg.user,
+      password: cfg.password,
+      secure: true, // FTPS – explicitní TLS (AUTH TLS) na portu 21
+    });
+    await client.ensureDir(cfg.remoteDir); // vytvoří složku, pokud chybí, a přepne se do ní
+
+    for (const f of FILES) {
+      await client.uploadFrom(path.join(root, f), f);
+      console.log(`  ✔ ${f}`);
+    }
+    console.log('Hotovo.');
+  } catch (err) {
+    fail(`Nasazení selhalo: ${err.message}`);
+  } finally {
+    client.close();
+  }
+}
+
+main();

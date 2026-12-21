@@ -1,0 +1,24 @@
+# Přístupové údaje (FTPS) – nikdy necommitovat
+.env
+.env.*
+!.env.example
+
+# Závislosti
+node_modules/
+
+# Lokální nastavení nástrojů / editorů
+.claude/
+.vscode/
+.idea/
+
+# Vygenerované faktury
+*.pdf
+
+# Systémové soubory
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logy
+npm-debug.log*
+*.log

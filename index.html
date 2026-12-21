@@ -1,6 +1,5 @@
-
 <!DOCTYPE html>
-<html lang="cz">
+<html lang="cs">
   <head>
     <title>Faktura</title>
     <meta charset="UTF-8" />
@@ -12,58 +11,85 @@
       crossorigin="anonymous"
       referrerpolicy="no-referrer"
     ></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"
+      integrity="sha512-BNaRQnYJYiPSqHHDb58B0yaPfCu+Wgds8Gp/gU33kqBtgNS4tSPHuGibyoeqMV/TJlSKda6FXzoEyYGjTe+vXA=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    ></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"
+      integrity="sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    ></script>
   </head>
 
   <body>
     <main>
-      
-      <h1>DIY Fakturoid</h1>
-      <label for="date">Datum vystavení:</label>
-      <input type="date" id="date" name="date" />
+      <section class="form-pane">
+        <h1>DIY Fakturoid</h1>
 
-      <label for="poradi">Pořadí faktury:</label>
-      <input type="text" id="poradi" name="poradi" value="1"> 
+        <div class="row">
+          <div class="field">
+            <label for="date">Datum vystavení</label>
+            <input type="date" id="date" name="date" />
+          </div>
+          <div class="field field-small">
+            <label for="poradi">Pořadí faktury</label>
+            <input type="text" id="poradi" name="poradi" value="1" />
+          </div>
+        </div>
 
-      <label for="odberatel">Odběratel:</label>
-      <textarea id="odberatel" name="odberatel" rows="7" cols="50">
+        <div class="field">
+          <label for="odberatel">Odběratel</label>
+          <div class="picker">
+            <select id="odberatelSelect" aria-label="Vybrat uloženého odběratele"></select>
+            <button type="button" class="icon-btn" id="odberatelDelete" title="Smazat vybraného odběratele" aria-label="Smazat vybraného odběratele">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+            </button>
+          </div>
+          <textarea id="odberatel" name="odberatel" rows="5">
 Firma s.r.o.
 Ulice 23
 Praha 1, 11000
-IČ: 12345678
-      </textarea>
+IČ: 12345678</textarea>
+          <div class="actions">
+            <button type="button" class="btn" id="odberatelSave">Uložit odběratele</button>
+            <span class="msg" id="odberatelMsg" role="status"></span>
+          </div>
+          <div class="backup">
+            <button type="button" class="link-btn" id="odberatelExport">Exportovat JSON</button>
+            <button type="button" class="link-btn" id="odberatelImport">Importovat JSON</button>
+            <input type="file" id="odberatelFile" accept="application/json,.json" hidden />
+          </div>
+        </div>
 
-      <label for="polozka">Položka:</label>
-      <textarea id="polozka" name="polozka" rows="2" cols="50">
-Nějaký popis zde.</textarea>
+        <div class="field">
+          <label for="polozka">Položka</label>
+          <textarea id="polozka" name="polozka" rows="2">Nějaký popis zde.</textarea>
+        </div>
 
-      <label for="castka">Částka (Kč):</label>
-      <input
-        type="text"
-        id="castka"
-        name="castka"
-        required
-        minlength="4"
-        maxlength="8"
-        size="10"
-        value="9999"
-      />
+        <div class="row">
+          <div class="field field-small">
+            <label for="castka">Částka (Kč)</label>
+            <input type="text" id="castka" name="castka" inputmode="numeric" maxlength="8" value="9999" />
+          </div>
+          <div class="field">
+            <label for="nazev">Zpráva pro příjemce (v QR kódu)</label>
+            <input type="text" id="nazev" name="nazev" maxlength="50" value="" />
+          </div>
+        </div>
 
-      <label for="a">Zpráva pro příjemce (v qr kódu):</label>
-      <input
-        type="text"
-        id="nazev"
-        name="nazev"
-        required
-        minlength="4"
-        maxlength="50"
-        size="50"
-        value=""
-      />
+        <button type="button" class="btn btn-primary" id="savePdf">Uložit PDF</button>
+      </section>
 
-      <button type="button">Print to Pdf</button>
-
-      <page size="A4" id="toPrint"></page>
+      <section class="preview-pane" aria-label="Náhled faktury">
+        <div class="preview-scaler">
+          <page size="A4" id="toPrint"></page>
+        </div>
+      </section>
     </main>
   </body>
-  <script type="module" src="script.js"></script>
+  <script src="script.js"></script>
 </html>

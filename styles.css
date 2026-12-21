@@ -2,48 +2,293 @@
   box-sizing: border-box;
 }
 
+:root {
+  --text: #1f1f1f;
+  --text-muted: #6b6b6b;
+  --border: #d4d4d4;
+  --border-hover: #a8a8a8;
+  --accent: #2563eb;
+  --bg-soft: #f4f4f3;
+  --success: #15803d;
+  --danger: #b91c1c;
+  --radius: 8px;
+}
+
 body {
-  padding: 50px;
   margin: 0;
-  font-family: system-ui, sans-serif;
-  color: black;
+  padding: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--text);
   background-color: white;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* ---------- Formulář ---------- */
+
+.form-pane {
+  padding: 32px 24px 48px;
+  max-width: 560px;
+}
+
+.form-pane h1 {
+  font-size: 30px;
+  font-weight: 600;
+  margin: 0 0 32px;
+  letter-spacing: -0.01em;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 24px;
+  flex: 1;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  gap: 16px;
+}
+
+.row .field-small {
+  flex: 0 0 140px;
+}
+
+@media (max-width: 480px) {
+  .row {
+    flex-direction: column;
+    gap: 0;
+  }
+  .row .field-small {
+    flex: 1;
+  }
+}
+
+.field > label {
   font-size: 14px;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
-h1 {
-  font-weight: bold;
-  font-size: 45px;
+input[type='text'],
+input[type='date'],
+textarea,
+select {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-label,
-button {
-  display: block;
-  font: 'Fira Sans', sans-serif;
+input[type='text'],
+input[type='date'],
+select {
+  height: 44px;
 }
 
-input,
-label {
-  margin: 5px 0;
+textarea {
+  resize: vertical;
+  line-height: 1.5;
 }
+
+#odberatel {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 15px;
+}
+
+input:hover,
+textarea:hover,
+select:hover {
+  border-color: var(--border-hover);
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+}
+
+.picker {
+  display: flex;
+  gap: 8px;
+}
+
+.btn,
+.icon-btn {
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.btn:hover,
+.icon-btn:hover {
+  background: var(--bg-soft);
+  border-color: var(--border-hover);
+}
+
+.btn:active,
+.icon-btn:active {
+  transform: scale(0.98);
+}
+
+.icon-btn {
+  flex: 0 0 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.icon-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-btn:hover {
+  color: var(--danger);
+}
+
+.btn-primary {
+  width: 100%;
+  margin-top: 8px;
+  padding: 14px 16px;
+  font-size: 16px;
+  font-weight: 600;
+  color: white;
+  background: var(--text);
+  border-color: var(--text);
+}
+
+.btn-primary:hover {
+  background: #3c3c3c;
+  border-color: #3c3c3c;
+}
+
+.btn:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.msg {
+  font-size: 14px;
+  color: var(--success);
+}
+
+.msg.error {
+  color: var(--danger);
+}
+
+.backup {
+  display: flex;
+  gap: 16px;
+}
+
+.link-btn {
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover {
+  color: var(--text);
+}
+
+/* ---------- Rozložení: formulář vlevo, živý náhled vpravo ---------- */
+
+.preview-pane {
+  display: none; /* mobil: bez náhledu */
+}
+
+@media (min-width: 1000px) {
+  main {
+    display: grid;
+    grid-template-columns: minmax(400px, 500px) 1fr;
+    min-height: 100vh;
+  }
+
+  .form-pane {
+    padding: 48px 40px;
+  }
+
+  .preview-pane {
+    display: block;
+    background: #e8e8e8;
+    padding: 40px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .preview-scaler {
+    transform-origin: top left;
+    width: 21cm;
+  }
+
+  .preview-scaler page {
+    box-shadow: 0 0 0.5cm rgba(0, 0, 0, 0.3);
+  }
+}
+
+/* Offscreen kopie stránky pro generování PDF */
+.pdf-render {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+}
+
+/* ---------- Stránka faktury (A4) ---------- */
 
 page {
-  margin-top: 50px;
   background: white;
+  color: black;
   display: block;
   padding: 1.5cm;
-  box-shadow: 0 0 0.5cm rgba(0, 0, 0, 0.5);
+  font-size: 14px;
+  line-height: normal;
 }
 
-@media screen {
-  page {
-    display: none;
-  }
+page h1 {
+  font-weight: bold;
+  font-size: 45px;
 }
 
 page[size='A4'] {
   width: 21cm;
   height: 29.7cm;
+  overflow: hidden;
 }
 
 .polozka {
@@ -68,17 +313,11 @@ page[size='A4'] {
 }
 .flexwrapp > * {
   margin-right: 0px;
-  /*color: grey;*/
   width: 200px;
 }
 
-.textwrap{
+.textwrap {
   white-space: pre;
-}
-
-button {
-  margin-top: 30px;
-  padding: 15px;
 }
 
 .qrcode {
