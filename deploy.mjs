@@ -6,12 +6,33 @@
 // Přístupové údaje se čtou ze souboru .env (viz .env.example).
 
 import { Client } from 'basic-ftp';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 // Soubory, které tvoří web. Nic jiného (README, .env, node_modules…) se nenahrává.
-const FILES = ['index.html', 'script.js', 'styles.css'];
+// index.html je poslední: odkazuje na ostatní, takže se nahraje až po nich.
+const ASSETS = ['script.js', 'styles.css'];
+const FILES = [...ASSETS, 'index.html'];
+
+// Wedos posílá CSS/JS s cache na 30 dní. Aby prohlížeč po nasazení načetl nové verze,
+// dostanou odkazy v index.html otisk obsahu: styles.css?v=1a2b3c4d.
+function buildContents() {
+  const contents = {};
+  for (const f of FILES) contents[f] = readFileSync(path.join(root, f));
+
+  let html = contents['index.html'].toString('utf8');
+  for (const f of ASSETS) {
+    const hash = createHash('sha256').update(contents[f]).digest('hex').slice(0, 8);
+    const re = new RegExp(`((?:href|src)=")${f.replace('.', '\\.')}(?:\\?v=[^"]*)?"`, 'g');
+    if (!re.test(html)) fail(`V index.html chybí odkaz na ${f}.`);
+    html = html.replace(re, `$1${f}?v=${hash}"`);
+  }
+  contents['index.html'] = Buffer.from(html, 'utf8');
+  return contents;
+}
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dryRun = process.argv.includes('--dry');
@@ -48,7 +69,10 @@ async function main() {
     if (!existsSync(path.join(root, f))) fail(`Soubor ${f} neexistuje.`);
   }
 
+  const contents = buildContents();
+  const refs = contents['index.html'].toString('utf8').match(/(?:script\.js|styles\.css)\?v=\w+/g);
   console.log(`Cíl: ftps://${cfg.user}@${cfg.host}:${cfg.port}${cfg.remoteDir}`);
+  console.log(`Odkazy v index.html: ${refs.join(', ')}`);
 
   if (dryRun) {
     FILES.forEach((f) => console.log(`  (dry) ${f}`));
@@ -68,7 +92,7 @@ async function main() {
     await client.ensureDir(cfg.remoteDir); // vytvoří složku, pokud chybí, a přepne se do ní
 
     for (const f of FILES) {
-      await client.uploadFrom(path.join(root, f), f);
+      await client.uploadFrom(Readable.from(contents[f]), f);
       console.log(`  ✔ ${f}`);
     }
     console.log('Hotovo.');
