@@ -15,8 +15,8 @@ import path from 'node:path';
 // Soubory, které tvoří web. Nic jiného (README, .env, node_modules…) se nenahrává.
 // index.html je poslední: odkazuje na ostatní, takže se nahraje až po nich.
 const ASSETS = ['script.js', 'styles.css'];
-// Písmo pro náhled (woff2) a pro PDF (selawik-vfs.js) – mění se jen výjimečně, bez verzování.
-const FONTS = ['fonts/selawik.woff2', 'fonts/selawik-bold.woff2', 'fonts/selawik-vfs.js', 'fonts/LICENSE-Selawik.txt'];
+// Záložní písmo pro PDF (Open Sans) – mění se jen výjimečně, bez verzování.
+const FONTS = ['fonts/opensans-vfs.js', 'fonts/LICENSE-OpenSans.txt'];
 const FILES = [...FONTS, ...ASSETS, 'index.html'];
 
 // Wedos posílá CSS/JS s cache na 30 dní. Aby prohlížeč po nasazení načetl nové verze,

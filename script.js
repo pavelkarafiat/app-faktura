@@ -265,20 +265,25 @@ const PDFMAKE_SRI =
   'sha512-3UPyJyVWGE3fxbMXeKW+XANfpCDOZPZUYKnkjr3oMnNR12pM21HQW6qkDzFfx/F5RjT6GC9Y4sdhlqiN95Q6Bw==';
 
 const PX = 0.75;
-// Písmo Selawik: CSS „line-height: normal“ = (winAscent + winDescent) / UPM = 1,3301,
-// pdfmake počítá řádek z hhea metrik = 1,2002 → poměr srovná výšku řádku.
-const LINE_HEIGHT = 1.3301 / 1.2002;
-// Prohlížeč má účaří o (2210 − 2027) / 2048 = 0,0894 × velikost písma níž než pdfmake.
-const BASELINE = 0.0894;
 
-const pdfFonts = {
-  Selawik: {
-    normal: 'selawik.ttf',
-    bold: 'selawik-bold.ttf',
-    italics: 'selawik.ttf',
-    bolditalics: 'selawik-bold.ttf',
-  },
-};
+// Rozvržení vychází ze Segoe UI (systémové písmo Windows, ve kterém je náhled):
+// CSS „line-height: normal“ = (2210 + 514) / 2048 = 1,3301 em, účaří 2210 / 2048 = 1,0791 em od horní hrany řádku.
+const SEGOE_LINE = 1.3301;
+const SEGOE_BASELINE = 1.0791;
+
+// pdfmake počítá výšku řádku a účaří z hhea metrik písma; z nich se dopočítá
+// násobek výšky řádku a posun účaří, aby PDF sedělo na rozvržení náhledu.
+function pdfFontFrom(family, vfs, normal, bold, m) {
+  const asc = m.asc / m.upm;
+  const desc = m.desc / m.upm;
+  return {
+    family,
+    vfs,
+    fonts: { [family]: { normal, bold, italics: normal, bolditalics: bold } },
+    lineHeight: SEGOE_LINE / (asc + desc),
+    baseline: SEGOE_BASELINE - asc,
+  };
+}
 
 function loadScript(src, integrity) {
   return new Promise((resolve, reject) => {
@@ -298,14 +303,61 @@ function loadScript(src, integrity) {
 let pdfLibsPromise;
 function loadPdfLibs() {
   // pdfmake má 1,4 MB – načítá se až při prvním uložení PDF.
-  pdfLibsPromise ??= Promise.all([
-    window.pdfMake ? null : loadScript(PDFMAKE_SRC, PDFMAKE_SRI),
-    window.SELAWIK_VFS ? null : loadScript('fonts/selawik-vfs.js'),
-  ]).catch((err) => {
-    pdfLibsPromise = null;
-    throw err;
-  });
+  pdfLibsPromise ??= (window.pdfMake ? Promise.resolve() : loadScript(PDFMAKE_SRC, PDFMAKE_SRI)).catch(
+    (err) => {
+      pdfLibsPromise = null;
+      throw err;
+    }
+  );
   return pdfLibsPromise;
+}
+
+function toBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+}
+
+// Segoe UI z Windows přes Local Font Access API (Chrome, Edge). Na web ho přibalit nesmíme,
+// ale jeho licence dovoluje vložit ho do dokumentu – stejně jako dřív tisk do PDF z prohlížeče.
+// Prohlížeč se poprvé zeptá, zda stránka smí používat písma v počítači.
+async function localSegoeUI() {
+  if (!('queryLocalFonts' in window)) return null;
+  const found = await window.queryLocalFonts({ postscriptNames: ['SegoeUI', 'SegoeUI-Bold'] });
+  const regular = found.find((f) => f.postscriptName === 'SegoeUI');
+  const bold = found.find((f) => f.postscriptName === 'SegoeUI-Bold');
+  if (!regular || !bold) return null;
+  const data = async (f) => toBase64(await (await f.blob()).arrayBuffer());
+  const vfs = { 'segoeui.ttf': await data(regular), 'segoeuib.ttf': await data(bold) };
+  return pdfFontFrom('SegoeUI', vfs, 'segoeui.ttf', 'segoeuib.ttf', { asc: 2210, desc: 514, upm: 2048 });
+}
+
+// Záloha: Open Sans (OFL), přibalené ve fonts/opensans-vfs.js.
+async function openSans() {
+  if (!window.OPENSANS_VFS) await loadScript('fonts/opensans-vfs.js');
+  return pdfFontFrom('OpenSans', window.OPENSANS_VFS, 'opensans.ttf', 'opensans-bold.ttf', {
+    asc: 2189,
+    desc: 600,
+    upm: 2048,
+  });
+}
+
+let pdfFontPromise;
+function loadPdfFont() {
+  pdfFontPromise ??= localSegoeUI()
+    .catch((err) => {
+      console.warn('Segoe UI není k dispozici, použije se Open Sans:', err);
+      return null;
+    })
+    .then((font) => font || openSans())
+    .catch((err) => {
+      pdfFontPromise = null;
+      throw err;
+    });
+  return pdfFontPromise;
 }
 
 async function qrDataUrl() {
@@ -320,26 +372,34 @@ async function qrDataUrl() {
   });
 }
 
-// Okraje [vlevo, nahoře, vpravo, dole] v px; posun účaří podle velikosti písma.
-function margin(sizePx, top, bottom, left = 0) {
-  const shift = BASELINE * sizePx;
-  return [left * PX, (top + shift) * PX, 0, (bottom - shift) * PX];
-}
-
-function buildPdfDoc(qrImage) {
+function buildPdfDoc(qrImage, font) {
   const d = parseDate(date);
   const polozkaText = polozka.value.replace(/\s+/g, ' ').trim(); // HTML mezery slučuje
-  // +0,4px: prohlížeč zaokrouhluje metriky řádku na celé px (změřeno proti náhledu)
-  const shift14 = BASELINE * 14 + 0.4;
+
+  // Okraje [vlevo, nahoře, vpravo, dole] v px; posun účaří podle velikosti písma.
+  // nudge = jemné doladění proti náhledu v px (prohlížeč zaokrouhluje výšky řádků),
+  // změřeno porovnáním polohy textu v PDF a v náhledu; celkovou výšku bloku nemění.
+  const margin = (sizePx, top, bottom, nudge = 0) => {
+    const shift = font.baseline * sizePx + nudge;
+    return [0, (top + shift) * PX, 0, (bottom - shift) * PX];
+  };
+  const shift14 = font.baseline * 14 + 0.7;
 
   return {
     pageSize: 'A4',
     pageMargins: Array(4).fill(1.5 * 28.3465), // padding: 1.5cm
     info: { title: `Faktura ${d.code}`, author: 'Pavel Karafiát' },
-    defaultStyle: { font: 'Selawik', fontSize: 14 * PX, lineHeight: LINE_HEIGHT, color: 'black' },
+    defaultStyle: {
+      font: font.family,
+      fontSize: 14 * PX,
+      lineHeight: font.lineHeight,
+      color: 'black',
+      // Bez ligatur: „fi“ by se při kopírování z PDF ztratilo (Karafiát → Karafát).
+      fontFeatures: { liga: false, clig: false },
+    },
     content: [
       // h1: 45px, tučně, margin 30px (0.67em) nahoře i dole
-      { text: `Faktura ${d.code}`, fontSize: 45 * PX, bold: true, margin: margin(45, 30, 30) },
+      { text: `Faktura ${d.code}`, fontSize: 45 * PX, bold: true, margin: margin(45, 30, 30, 0.2) },
 
       // .polozka: šedé pole, padding 15px, margin-bottom 15px
       {
@@ -361,11 +421,11 @@ function buildPdfDoc(qrImage) {
         text: `Celkem k úhradě: ${castka.value} Kč.`,
         fontSize: 18 * PX,
         bold: true,
-        margin: margin(18, 0.4, 29.6),
+        margin: margin(18, 0, 30, 0.4),
       },
 
-      // .qrcode: šířka 180px, margin-left −10px; pod ním 30px + mezera pod obrázkem v řádku (~3,7px)
-      { image: qrImage, width: 180 * PX, margin: [-10 * PX, 0, 0, 33.7 * PX] },
+      // .qrcode: šířka 180px, margin-left −10px; pod ním 30px + mezera pod obrázkem v řádku
+      { image: qrImage, width: 180 * PX, margin: [-10 * PX, 0, 0, 33 * PX] },
 
       // .flexwrapp: dva sloupce po 200px
       {
@@ -380,7 +440,7 @@ function buildPdfDoc(qrImage) {
           },
         ],
         columnGap: 0,
-        margin: margin(14, 0, 0),
+        margin: margin(14, 0, 0, 1.1),
       },
 
       // .textwrap: odběratel / dodavatel, white-space: pre, <p> margin 14px
@@ -390,7 +450,7 @@ function buildPdfDoc(qrImage) {
           { width: 200 * PX, text: `DODAVATEL:\n${dodavatel}`, preserveLeadingSpaces: true },
         ],
         columnGap: 0,
-        margin: margin(14, 14, 14),
+        margin: margin(14, 14, 14, 1.2),
       },
 
       // .footer: šedá, font-size small (13px), margin-top 50px
@@ -398,15 +458,16 @@ function buildPdfDoc(qrImage) {
         text: `Vystavil Pavel Karafiát | +420 604 651788 | pk@pavelkarafiat.cz | ${d.czLong}`,
         fontSize: 13 * PX,
         color: '#808080',
-        margin: margin(13, 50, 0),
+        margin: margin(13, 50, 0, 1.3),
       },
     ],
   };
 }
 
 async function createInvoicePdf() {
-  const [qrImage] = await Promise.all([qrDataUrl(), loadPdfLibs()]);
-  return pdfMake.createPdf(buildPdfDoc(qrImage), null, pdfFonts, window.SELAWIK_VFS);
+  // loadPdfFont první: dotaz na místní písma musí proběhnout hned po kliknutí.
+  const [font, qrImage] = await Promise.all([loadPdfFont(), qrDataUrl(), loadPdfLibs()]);
+  return pdfMake.createPdf(buildPdfDoc(qrImage, font), null, font.fonts, font.vfs);
 }
 
 async function savePdf() {
